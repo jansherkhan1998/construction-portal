@@ -1,7 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function DashboardLayout({
+async function DashboardAuthGate({
   children,
 }: {
   children: React.ReactNode;
@@ -30,5 +31,30 @@ export default async function DashboardLayout({
     redirect("/pending");
   }
 
-  return children;
+  return <>{children}</>;
+}
+
+function DashboardLoading() {
+  return (
+    <div className="min-h-[300px] flex items-center justify-center">
+      <div className="text-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto" />
+        <p className="mt-4 text-sm text-slate-500">
+          Loading your BuildTrack workspace...
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={<DashboardLoading />}>
+      <DashboardAuthGate>{children}</DashboardAuthGate>
+    </Suspense>
+  );
 }

@@ -1,3 +1,4 @@
+import LogoutButton from "./logout-button";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -14,7 +15,7 @@ import {
 const navigation = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Construction Sites", href: "/dashboard/sites", icon: Building2 },
-  { label: "Employees", href: "/dashboard/employees", icon: Users },
+  { label: "Employee Management", href: "/dashboard/employees", icon: Users },
   { label: "Daily Reports", href: "/dashboard/reports", icon: ClipboardList },
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   { label: "AI Assistant", href: "/dashboard/ai-assistant", icon: Bot },
@@ -58,6 +59,7 @@ export default function Sidebar() {
           <p className="brand-label text-xs text-slate-400 mt-1">Project management portal</p>
         </div>
       </div>
+      <LogoutButton />
     </aside>
   );
 }
