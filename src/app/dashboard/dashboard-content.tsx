@@ -473,48 +473,61 @@ export default async function DashboardContent() {
         })}
       </div>
 
-      {/* No employee-management actions for Planning Manager or Engineer */}
+      {/* Role-specific quick actions */}
       <section className="bg-white border border-gray-200 rounded-xl p-5 mb-8">
         <h2 className="font-semibold text-gray-900 mb-4">Quick Actions</h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <Link
-            href="/dashboard/sites"
-            className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            {isSiteEngineer ? "Your Assigned Site" : "Construction Sites"} <ArrowUpRight size={16} />
-          </Link>
-
-          <Link
-            href="/dashboard/reports"
-            className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            {isSiteEngineer ? "Reports" : "Daily Reports"} <ArrowUpRight size={16} />
-          </Link>
-
           {isSiteEngineer ? (
-            <Link
-              href="/dashboard/media"
-              className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Site Media <ArrowUpRight size={16} />
-            </Link>
+            <>
+              <Link
+                href="/dashboard/reports"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Reports <ArrowUpRight size={16} />
+              </Link>
+              <Link
+                href="/dashboard/media"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Site Media <ArrowUpRight size={16} />
+              </Link>
+              <Link
+                href="/dashboard/ai-assistant"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                AI Assistant <ArrowUpRight size={16} />
+              </Link>
+            </>
           ) : (
-            <Link
-              href="/dashboard/notifications"
-              className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Notifications <ArrowUpRight size={16} />
-            </Link>
-          )}
-
-          {isTopAdmin && (
-            <Link
-              href="/dashboard/employees"
-              className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Employee Management <ArrowUpRight size={16} />
-            </Link>
+            <>
+              <Link
+                href="/dashboard/sites"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Construction Sites <ArrowUpRight size={16} />
+              </Link>
+              <Link
+                href="/dashboard/reports"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Daily Reports <ArrowUpRight size={16} />
+              </Link>
+              <Link
+                href="/dashboard/notifications"
+                className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Notifications <ArrowUpRight size={16} />
+              </Link>
+              {isTopAdmin && (
+                <Link
+                  href="/dashboard/employees"
+                  className="flex items-center justify-between gap-2 border border-gray-200 rounded-lg p-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Employee Management <ArrowUpRight size={16} />
+                </Link>
+              )}
+            </>
           )}
         </div>
       </section>
