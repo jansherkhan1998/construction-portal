@@ -9,7 +9,13 @@ export type FormState = {
   message: string;
 };
 
-async function getApprovedEngineer() {
+type EngineerContext = {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  user: { id: string } | null;
+  error: string | null;
+};
+
+async function getApprovedEngineer(): Promise<EngineerContext> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -32,6 +38,29 @@ async function getApprovedEngineer() {
   }
 
   return { supabase, user, error: null };
+}
+
+async function getAssignedReport(reportId: string, userId: string, supabase: EngineerContext["supabase"]) {
+  const { data: report, error: reportError } = await supabase
+    .from("daily_progress_reports")
+    .select("id, site_id")
+    .eq("id", reportId)
+    .maybeSingle();
+
+  if (reportError || !report) return { report: null, error: "The selected report could not be found." };
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("site_members")
+    .select("id")
+    .eq("site_id", report.site_id)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (membershipError || !membership) {
+    return { report: null, error: "You can only work with reports from your assigned sites." };
+  }
+
+  return { report, error: null };
 }
 
 export async function createSiteReport(
@@ -79,110 +108,63 @@ export async function createSiteReport(
   return { success: true, message: "Daily progress report saved successfully." };
 }
 
-export async function uploadSiteMedia(
-  _previousState: FormState,
-  formData: FormData
-): Promise<FormState> {
+export async function createCloudinaryUploadSignature(reportId: string) {
   const { supabase, user, error: authError } = await getApprovedEngineer();
-  if (!user) return { success: false, message: authError || "Not authorized." };
+  if (!user) return { error: authError || "Not authorized." };
 
-  const reportId = String(formData.get("reportId") || "");
-  const file = formData.get("file");
-
-  if (!reportId || !(file instanceof File) || file.size === 0) {
-    return { success: false, message: "Choose a daily report and a file to upload." };
-  }
-
-  if (file.size > 25 * 1024 * 1024) {
-    return { success: false, message: "The maximum file size is 25 MB." };
-  }
-
-  if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
-    return { success: false, message: "Only image and video files are supported." };
-  }
-
-  const { data: report, error: reportError } = await supabase
-    .from("daily_progress_reports")
-    .select("id, site_id")
-    .eq("id", reportId)
-    .maybeSingle();
-
-  if (reportError || !report) {
-    return { success: false, message: "The selected report could not be found." };
-  }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("site_members")
-    .select("id")
-    .eq("site_id", report.site_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (membershipError || !membership) {
-    return { success: false, message: "You can only upload media to reports for your assigned sites." };
-  }
+  const { report, error } = await getAssignedReport(reportId, user.id, supabase);
+  if (!report) return { error: error || "Report not available." };
 
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   const apiKey = process.env.CLOUDINARY_API_KEY;
   const apiSecret = process.env.CLOUDINARY_API_SECRET;
 
   if (!cloudName || !apiKey || !apiSecret) {
-    return {
-      success: false,
-      message: "Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to your environment variables.",
-    };
+    return { error: "Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to your environment variables." };
   }
 
-  try {
-    const timestamp = Math.floor(Date.now() / 1000).toString();
-    const folder = `buildtrack/sites/${report.site_id}`;
-    const signatureBase = `folder=${folder}&timestamp=${timestamp}`;
-    const signature = createHash("sha1")
-      .update(signatureBase + apiSecret)
-      .digest("hex");
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const folder = `buildtrack/sites/${report.site_id}`;
+  const signatureBase = `folder=${folder}&timestamp=${timestamp}`;
+  const signature = createHash("sha1").update(signatureBase + apiSecret).digest("hex");
 
-    const uploadData = new FormData();
-    uploadData.set("file", file);
-    uploadData.set("api_key", apiKey);
-    uploadData.set("timestamp", timestamp);
-    uploadData.set("folder", folder);
-    uploadData.set("signature", signature);
+  return { cloudName, apiKey, timestamp, folder, signature };
+}
 
-    const cloudinaryResponse = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
-      { method: "POST", body: uploadData }
-    );
+export async function saveUploadedMedia(input: {
+  reportId: string;
+  publicId: string;
+  secureUrl: string;
+  resourceType: string;
+  bytes: number;
+}): Promise<FormState> {
+  const { supabase, user, error: authError } = await getApprovedEngineer();
+  if (!user) return { success: false, message: authError || "Not authorized." };
 
-    const asset = await cloudinaryResponse.json();
-
-    if (!cloudinaryResponse.ok) {
-      return {
-        success: false,
-        message: asset?.error?.message || "Cloudinary could not upload this file.",
-      };
-    }
-
-    const { error: insertError } = await supabase.from("dpr_media").insert({
-      dpr_id: report.id,
-      site_id: report.site_id,
-      media_type: asset.resource_type || (file.type.startsWith("video/") ? "video" : "image"),
-      cloudinary_public_id: asset.public_id,
-      secure_url: asset.secure_url,
-      bytes: asset.bytes ?? file.size,
-    });
-
-    if (insertError) {
-      return {
-        success: false,
-        message: `The file reached Cloudinary, but its BuildTrack record could not be saved: ${insertError.message}`,
-      };
-    }
-  } catch (error) {
-    return {
-      success: false,
-      message: error instanceof Error ? error.message : "The upload failed unexpectedly.",
-    };
+  if (!input.reportId || !input.publicId || !input.secureUrl ||
+      !["image", "video"].includes(input.resourceType) ||
+      !Number.isFinite(input.bytes) || input.bytes <= 0) {
+    return { success: false, message: "The uploaded file information is invalid." };
   }
+
+  const { report, error } = await getAssignedReport(input.reportId, user.id, supabase);
+  if (!report) return { success: false, message: error || "Report not available." };
+
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  if (!cloudName || !input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/`)) {
+    return { success: false, message: "The uploaded file URL is not from the configured Cloudinary account." };
+  }
+
+  const { error: insertError } = await supabase.from("dpr_media").insert({
+    dpr_id: report.id,
+    site_id: report.site_id,
+    media_type: input.resourceType,
+    cloudinary_public_id: input.publicId,
+    secure_url: input.secureUrl,
+    bytes: Math.round(input.bytes),
+  });
+
+  if (insertError) return { success: false, message: insertError.message };
 
   revalidatePath("/dashboard/media");
   revalidatePath("/dashboard/reports");
