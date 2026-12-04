@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Bell, Search, UserCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,8 +17,16 @@ export default async function Header() {
 
   let displayName = "BuildTrack User";
   let displayRole = "Member";
+  let hasUnreadNotifications = false;
 
   if (user) {
+    const { count: unreadCount, error: notificationsError } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("is_read", false);
+
+    hasUnreadNotifications = !notificationsError && (unreadCount ?? 0) > 0;
     const { data: profile } = await supabase
       .from("profiles")
       .select("full_name, role, status")
@@ -48,13 +57,16 @@ export default async function Header() {
           />
         </div>
 
-        <button
+        <Link
+          href="/dashboard/notifications"
           aria-label="Notifications"
           className="relative text-slate-600"
         >
           <Bell size={21} />
-          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500" />
-        </button>
+          {hasUnreadNotifications && (
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500" />
+          )}
+        </Link>
 
         <div className="flex items-center gap-2 min-w-0">
           <UserCircle size={30} className="text-slate-500 shrink-0" />
