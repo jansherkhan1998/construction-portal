@@ -75,7 +75,7 @@ export default async function SiteMediaPage() {
 
   const reportOptions = reports.map((report) => ({
     id: report.id,
-    siteName: siteNames.get(report.site_id) ?? "Construction Site",
+    siteId: report.site_id,
     reportDate: report.report_date,
     workCompleted: report.work_completed || "Progress report",
   }));
@@ -90,7 +90,7 @@ export default async function SiteMediaPage() {
         </div>
       </div>
 
-      {isEngineer && <MediaUploadForm reports={reportOptions} />}
+      {isEngineer && <MediaUploadForm sites={sites} reports={reportOptions} />}
 
       <section>
         <div className="mb-4 flex items-center justify-between">
