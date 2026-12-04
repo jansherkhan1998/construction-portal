@@ -1,9 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { uploadSiteMedia, type FormState } from "../reports/actions";
-
-const initialState: FormState = { success: false, message: "" };
+import { useState, type FormEvent } from "react";
+import { createCloudinaryUploadSignature, saveUploadedMedia } from "../reports/actions";
 
 type ReportOption = {
   id: string;
@@ -13,10 +11,101 @@ type ReportOption = {
 };
 
 export default function MediaUploadForm({ reports }: { reports: ReportOption[] }) {
-  const [state, formAction, pending] = useActionState(uploadSiteMedia, initialState);
+  const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    setSuccess(false);
+    setProgress(0);
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const reportId = String(formData.get("reportId") || "");
+    const file = formData.get("file");
+
+    if (!(file instanceof File) || file.size === 0) {
+      setMessage("Choose a photo or video to upload.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setMessage("The maximum file size is 25 MB.");
+      return;
+    }
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      setMessage("Only image and video files are supported.");
+      return;
+    }
+
+    setPending(true);
+    try {
+      const signed = await createCloudinaryUploadSignature(reportId);
+      if ("error" in signed) throw new Error(signed.error);
+
+      const uploadData = new FormData();
+      uploadData.set("file", file);
+      uploadData.set("api_key", signed.apiKey);
+      uploadData.set("timestamp", signed.timestamp);
+      uploadData.set("folder", signed.folder);
+      uploadData.set("signature", signed.signature);
+
+      const uploadedAsset = await new Promise<{
+        public_id: string;
+        secure_url: string;
+        resource_type: string;
+        bytes: number;
+      }>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", `https://api.cloudinary.com/v1_1/${signed.cloudName}/auto/upload`);
+        request.upload.onprogress = (progressEvent) => {
+          if (progressEvent.lengthComputable) {
+            setProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+          }
+        };
+        request.onload = () => {
+          let response: any;
+          try {
+            response = JSON.parse(request.responseText);
+          } catch {
+            reject(new Error("Cloudinary returned an unreadable response."));
+            return;
+          }
+          if (request.status < 200 || request.status >= 300) {
+            reject(new Error(response?.error?.message || "Cloudinary upload failed."));
+            return;
+          }
+          resolve(response);
+        };
+        request.onerror = () => reject(new Error("Network error while uploading to Cloudinary."));
+        request.send(uploadData);
+      });
+
+      const saved = await saveUploadedMedia({
+        reportId,
+        publicId: uploadedAsset.public_id,
+        secureUrl: uploadedAsset.secure_url,
+        resourceType: uploadedAsset.resource_type,
+        bytes: uploadedAsset.bytes,
+      });
+
+      if (!saved.success) throw new Error(saved.message);
+      setSuccess(true);
+      setMessage(saved.message);
+      setProgress(100);
+      form.reset();
+    } catch (error) {
+      setSuccess(false);
+      setMessage(error instanceof Error ? error.message : "The upload failed.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <form action={formAction} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div>
         <h2 className="font-semibold text-slate-900">Upload New Site Material</h2>
         <p className="mt-1 text-sm text-slate-500">Attach photos or videos to a daily progress report from your assigned site.</p>
@@ -40,13 +129,13 @@ export default function MediaUploadForm({ reports }: { reports: ReportOption[] }
             <input name="file" type="file" required accept="image/*,video/*" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-blue-700" />
             <span className="mt-1 block text-xs font-normal text-slate-500">One file per upload · Maximum 25 MB.</span>
           </label>
-          {state.message && <p role="status" className={`rounded-lg p-3 text-sm ${state.success ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{state.message}</p>}
-          <button disabled={pending} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-            {pending ? "Uploading..." : "Upload Material"}
+          {pending && <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div>}
+          {message && <p role="status" className={`rounded-lg p-3 text-sm ${success ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{message}</p>}
+          <button type="submit" disabled={pending} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+            {pending ? `Uploading... ${progress}%` : "Upload Material"}
           </button>
         </>
       )}
-      {reports.length === 0 && state.message && <p role="status" className="text-sm text-red-700">{state.message}</p>}
     </form>
   );
 }
