@@ -8,6 +8,7 @@ import {
   Users,
   ClipboardList,
   Bell,
+  Image as ImageIcon,
   Bot,
   Settings,
   HardHat,
@@ -30,7 +31,7 @@ export default async function Sidebar() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  let isTopAdmin = false;
+  let role: string | null = null;
 
   if (user) {
     const { data: profile } = await supabase
@@ -39,15 +40,37 @@ export default async function Sidebar() {
       .eq("id", user.id)
       .maybeSingle();
 
-    isTopAdmin =
-      profile?.role === "top_admin" &&
-      profile?.status === "approved";
+    if (profile?.status === "approved") {
+      role = profile.role;
+    }
   }
 
-  const visibleNavigation = navigation.filter(
-    (item) =>
-      item.href !== "/dashboard/employees" || isTopAdmin
-  );
+  const isTopAdmin = role === "top_admin";
+  const isSiteEngineer = role === "site_engineer";
+
+  const roleNavigation = navigation
+    .filter((item) => item.href !== "/dashboard/employees" || isTopAdmin)
+    .filter((item) => !(isSiteEngineer && item.href === "/dashboard/notifications"))
+    .map((item) => {
+      if (!isSiteEngineer) return item;
+
+      if (item.href === "/dashboard/sites") {
+        return { ...item, label: "Your Assigned Site" };
+      }
+
+      if (item.href === "/dashboard/reports") {
+        return { ...item, label: "Reports" };
+      }
+
+      return item;
+    });
+
+  const visibleNavigation = isSiteEngineer
+    ? [
+        ...roleNavigation,
+        { label: "Site Media", href: "/dashboard/media", icon: ImageIcon },
+      ]
+    : roleNavigation;
 
   return (
     <aside className="sidebar flex flex-col p-4">
