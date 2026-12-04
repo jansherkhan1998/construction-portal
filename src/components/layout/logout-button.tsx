@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -11,22 +11,41 @@ export default function LogoutButton() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        setLoading(false);
+        setError("");
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   async function handleLogout() {
     setLoading(true);
     setError("");
 
     const supabase = createClient();
 
-    const { error } = await supabase.auth.signOut();
+    try {
+      const { error } = await supabase.auth.signOut({ scope: "local" });
 
-    if (error) {
-      setError(error.message);
+      if (error) {
+        setError(error.message);
+        return;
+      }
+
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setError("Unable to log out. Please try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    router.replace("/login");
-    router.refresh();
   }
 
   return (
