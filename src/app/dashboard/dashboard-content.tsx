@@ -358,12 +358,24 @@ export default async function DashboardContent() {
     engineersBySite.set(engineer.site_id, names);
   }
 
+  const assignedSiteNames = sites.map((site) => site.name);
+  const assignedSiteDisplay =
+    assignedSiteNames.length > 0
+      ? assignedSiteNames.join(", ")
+      : "No site assigned";
+
   const stats = [
     {
-      title: "Construction Sites",
-      value: siteCount,
+      title: isSiteEngineer
+        ? assignedSiteNames.length === 1
+          ? "Assigned Site"
+          : "Assigned Sites"
+        : "Construction Sites",
+      value: isSiteEngineer ? assignedSiteDisplay : siteCount,
       detail: isSiteEngineer
-        ? "Your assigned sites"
+        ? assignedSiteNames.length === 1
+          ? "Your assigned construction site"
+          : "Your assigned construction sites"
         : "Sites registered in the portal",
       icon: Building2,
       color: "blue",
@@ -439,7 +451,13 @@ export default async function DashboardContent() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-500">{stat.title}</p>
-                  <p className="text-3xl font-bold text-gray-900 mt-2">
+                  <p
+                    className={
+                      isSiteEngineer && stat.title.startsWith("Assigned")
+                        ? "text-base font-semibold text-gray-900 mt-2 break-words"
+                        : "text-3xl font-bold text-gray-900 mt-2"
+                    }
+                  >
                     {stat.value}
                   </p>
                 </div>
