@@ -47,7 +47,7 @@ export async function createSiteReport(
   const workCompleted = String(formData.get("workCompleted") || "").trim();
   const notes = String(formData.get("notes") || "").trim();
 
-  if (!siteId || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !workCompleted) {
+  if (!siteId || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !workCompleted || !["draft", "submitted"].includes(status)) {
     return { success: false, message: "Select a site, enter a valid date, and describe the completed work." };
   }
 
