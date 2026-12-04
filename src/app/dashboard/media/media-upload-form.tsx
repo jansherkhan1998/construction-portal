@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { uploadSiteMedia, type FormState } from "./actions";
+import { uploadSiteMedia, type FormState } from "../reports/actions";
 
 const initialState: FormState = { success: false, message: "" };
 
