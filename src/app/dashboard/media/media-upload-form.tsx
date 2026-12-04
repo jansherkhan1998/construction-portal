@@ -110,32 +110,35 @@ export default function MediaUploadForm({ reports }: { reports: ReportOption[] }
         <h2 className="font-semibold text-slate-900">Upload New Site Material</h2>
         <p className="mt-1 text-sm text-slate-500">Attach photos or videos to a daily progress report from your assigned site.</p>
       </div>
-      {reports.length === 0 ? (
-        <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">Create a daily progress report first. Media must be linked to a report.</p>
-      ) : (
-        <>
-          <label className="block text-sm font-medium text-slate-700">
-            Related daily report
-            <select name="reportId" required className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-              {reports.map((report) => (
-                <option key={report.id} value={report.id}>
-                  {report.siteName} · {new Date(report.reportDate).toLocaleDateString()} · {report.workCompleted.slice(0, 65)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">
-            Select photos or videos
-            <input name="file" type="file" required accept="image/*,video/*" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-blue-700" />
-            <span className="mt-1 block text-xs font-normal text-slate-500">One file per upload · Maximum 25 MB.</span>
-          </label>
-          {pending && <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div>}
-          {message && <p role="status" className={`rounded-lg p-3 text-sm ${success ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{message}</p>}
-          <button type="submit" disabled={pending} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-            {pending ? `Uploading... ${progress}%` : "Upload Material"}
-          </button>
-        </>
+      <label className="block text-sm font-medium text-slate-700">
+        Related daily report
+        <select name="reportId" required disabled={reports.length === 0 || pending} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:bg-slate-100">
+          {reports.length === 0 ? (
+            <option value="">No reports available yet</option>
+          ) : (
+            reports.map((report) => (
+              <option key={report.id} value={report.id}>
+                {report.siteName} · {new Date(report.reportDate).toLocaleDateString()} · {report.workCompleted.slice(0, 65)}
+              </option>
+            ))
+          )}
+        </select>
+      </label>
+      {reports.length === 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Create a daily progress report first. Once a report exists, you can attach site photos and videos here.
+        </p>
       )}
+      <label className="block text-sm font-medium text-slate-700">
+        Select photos or videos
+        <input name="file" type="file" required disabled={reports.length === 0 || pending} accept="image/*,video/*" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-blue-700 disabled:bg-slate-100" />
+        <span className="mt-1 block text-xs font-normal text-slate-500">One file per upload · Maximum 25 MB.</span>
+      </label>
+      {pending && <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div>}
+      {message && <p role="status" className={`rounded-lg p-3 text-sm ${success ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{message}</p>}
+      <button type="submit" disabled={pending || reports.length === 0} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+        {pending ? `Uploading... ${progress}%` : "Upload Material"}
+      </button>
     </form>
   );
 }
