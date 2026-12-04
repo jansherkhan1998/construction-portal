@@ -1,7 +1,35 @@
-
 import { Bell, Search, UserCircle } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 
-export default function Header() {
+const roleLabels: Record<string, string> = {
+  top_admin: "Top Administrator",
+  planning_manager: "Planning Manager",
+  site_engineer: "Site Engineer",
+};
+
+export default async function Header() {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let displayName = "BuildTrack User";
+  let displayRole = "Member";
+
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name, role, status")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.status === "approved") {
+      displayName = profile.full_name || user.email || displayName;
+      displayRole = roleLabels[profile.role] || "Member";
+    }
+  }
+
   return (
     <header className="bg-white border-b border-slate-200 px-5 md:px-8 py-4 flex items-center justify-between gap-4">
       <div>
@@ -20,16 +48,21 @@ export default function Header() {
           />
         </div>
 
-        <button aria-label="Notifications" className="relative text-slate-600">
+        <button
+          aria-label="Notifications"
+          className="relative text-slate-600"
+        >
           <Bell size={21} />
           <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500" />
         </button>
 
-        <div className="flex items-center gap-2">
-          <UserCircle size={30} className="text-slate-500" />
-          <div className="hidden sm:block">
-            <p className="text-sm font-semibold">Administrator</p>
-            <p className="text-xs text-slate-500">Admin</p>
+        <div className="flex items-center gap-2 min-w-0">
+          <UserCircle size={30} className="text-slate-500 shrink-0" />
+          <div className="hidden sm:block min-w-0">
+            <p className="text-sm font-semibold text-slate-800 truncate">
+              {displayName}
+            </p>
+            <p className="text-xs text-slate-500">{displayRole}</p>
           </div>
         </div>
       </div>

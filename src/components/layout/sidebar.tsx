@@ -1,5 +1,7 @@
+
 import LogoutButton from "./logout-button";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
 import {
   LayoutDashboard,
   Building2,
@@ -21,7 +23,32 @@ const navigation = [
   { label: "AI Assistant", href: "/dashboard/ai-assistant", icon: Bot },
 ];
 
-export default function Sidebar() {
+export default async function Sidebar() {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let isTopAdmin = false;
+
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, status")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    isTopAdmin =
+      profile?.role === "top_admin" &&
+      profile?.status === "approved";
+  }
+
+  const visibleNavigation = navigation.filter(
+    (item) =>
+      item.href !== "/dashboard/employees" || isTopAdmin
+  );
+
   return (
     <aside className="sidebar flex flex-col p-4">
       <div className="flex items-center gap-3 px-2 py-4 mb-8">
@@ -39,7 +66,7 @@ export default function Sidebar() {
       </p>
 
       <nav className="flex flex-col gap-2">
-        {navigation.map(({ label, href, icon: Icon }) => (
+        {visibleNavigation.map(({ label, href, icon: Icon }) => (
           <Link key={href} href={href} className="nav-item">
             <Icon size={19} />
             <span className="nav-label">{label}</span>
@@ -53,12 +80,18 @@ export default function Sidebar() {
           <Settings size={19} />
           <span className="nav-label">Settings</span>
         </Link>
+
         <div className="mt-5 rounded-xl bg-slate-800 p-3">
           <ShieldCheck size={22} className="text-green-400 mb-2" />
-          <p className="brand-label text-sm font-semibold text-white">Secure Workspace</p>
-          <p className="brand-label text-xs text-slate-400 mt-1">Project management portal</p>
+          <p className="brand-label text-sm font-semibold text-white">
+            Secure Workspace
+          </p>
+          <p className="brand-label text-xs text-slate-400 mt-1">
+            Project management portal
+          </p>
         </div>
       </div>
+
       <LogoutButton />
     </aside>
   );

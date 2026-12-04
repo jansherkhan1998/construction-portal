@@ -1,4 +1,7 @@
+
 import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 import EmployeesContent from "./employees-content";
 
 function EmployeesLoading() {
@@ -12,10 +15,42 @@ function EmployeesLoading() {
   );
 }
 
+async function EmployeesAccessGuard() {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (
+    error ||
+    !profile ||
+    profile.status !== "approved"
+  ) {
+    redirect("/login");
+  }
+
+  if (profile.role !== "top_admin") {
+    redirect("/dashboard");
+  }
+
+  return <EmployeesContent />;
+}
+
 export default function EmployeesPage() {
   return (
     <Suspense fallback={<EmployeesLoading />}>
-      <EmployeesContent />
+      <EmployeesAccessGuard />
     </Suspense>
   );
 }
