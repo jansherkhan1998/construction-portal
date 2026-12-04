@@ -105,8 +105,12 @@ export default async function SiteMediaPage() {
               const isVideo = item.media_type === "video";
               return (
                 <article key={item.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="flex h-36 items-center justify-center bg-slate-50 text-slate-400">
-                    {isVideo ? <Video size={36} /> : <ImageIcon size={36} />}
+                  <div className="flex h-48 items-center justify-center overflow-hidden bg-slate-50">
+                    {isVideo ? (
+                      <video src={item.secure_url} controls preload="metadata" className="h-full w-full object-contain" />
+                    ) : (
+                      <img src={item.secure_url} alt={`Uploaded material for ${siteNames.get(item.site_id) ?? "construction site"}`} className="h-full w-full object-cover" />
+                    )}
                   </div>
                   <div className="p-4">
                     <h3 className="font-semibold text-slate-900">{siteNames.get(item.site_id) ?? "Construction Site"}</h3>
