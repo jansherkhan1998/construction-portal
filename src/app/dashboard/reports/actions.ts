@@ -108,12 +108,19 @@ export async function createSiteReport(
   return { success: true, message: "Daily progress report saved successfully." };
 }
 
-export async function createCloudinaryUploadSignature(reportId: string) {
+export async function createCloudinaryUploadSignature(siteId: string, reportId?: string) {
   const { supabase, user, error: authError } = await getApprovedEngineer();
   if (!user) return { error: authError || "Not authorized." };
+  if (!siteId) return { error: "Select one of your assigned sites." };
 
-  const { report, error } = await getAssignedReport(reportId, user.id, supabase);
-  if (!report) return { error: error || "Report not available." };
+  const { data: membership, error: membershipError } = await supabase
+    .from("site_members").select("id").eq("site_id", siteId).eq("user_id", user.id).maybeSingle();
+  if (membershipError || !membership) return { error: "You can only upload media to sites assigned to your account." };
+
+  if (reportId) {
+    const { report, error } = await getAssignedReport(reportId, user.id, supabase);
+    if (!report || report.site_id !== siteId) return { error: error || "Choose a report belonging to the selected site." };
+  }
 
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   const apiKey = process.env.CLOUDINARY_API_KEY;
@@ -124,7 +131,7 @@ export async function createCloudinaryUploadSignature(reportId: string) {
   }
 
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const folder = `buildtrack/sites/${report.site_id}`;
+  const folder = `buildtrack/sites/${siteId}`;
   const signatureBase = `folder=${folder}&timestamp=${timestamp}`;
   const signature = createHash("sha1").update(signatureBase + apiSecret).digest("hex");
 
@@ -132,7 +139,8 @@ export async function createCloudinaryUploadSignature(reportId: string) {
 }
 
 export async function saveUploadedMedia(input: {
-  reportId: string;
+  siteId: string;
+  reportId?: string;
   publicId: string;
   secureUrl: string;
   resourceType: string;
@@ -141,14 +149,24 @@ export async function saveUploadedMedia(input: {
   const { supabase, user, error: authError } = await getApprovedEngineer();
   if (!user) return { success: false, message: authError || "Not authorized." };
 
-  if (!input.reportId || !input.publicId || !input.secureUrl ||
+  if (!input.siteId || !input.publicId || !input.secureUrl ||
       !["image", "video"].includes(input.resourceType) ||
       !Number.isFinite(input.bytes) || input.bytes <= 0) {
     return { success: false, message: "The uploaded file information is invalid." };
   }
 
-  const { report, error } = await getAssignedReport(input.reportId, user.id, supabase);
-  if (!report) return { success: false, message: error || "Report not available." };
+  const { data: membership, error: membershipError } = await supabase
+    .from("site_members").select("id").eq("site_id", input.siteId).eq("user_id", user.id).maybeSingle();
+  if (membershipError || !membership) {
+    return { success: false, message: "You can only upload media to sites assigned to your account." };
+  }
+
+  if (input.reportId) {
+    const { report, error } = await getAssignedReport(input.reportId, user.id, supabase);
+    if (!report || report.site_id !== input.siteId) {
+      return { success: false, message: error || "Choose a report belonging to the selected site." };
+    }
+  }
 
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   if (!cloudName || !input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/`)) {
@@ -156,8 +174,8 @@ export async function saveUploadedMedia(input: {
   }
 
   const { error: insertError } = await supabase.from("dpr_media").insert({
-    dpr_id: report.id,
-    site_id: report.site_id,
+    dpr_id: input.reportId || null,
+    site_id: input.siteId,
     media_type: input.resourceType,
     cloudinary_public_id: input.publicId,
     secure_url: input.secureUrl,
