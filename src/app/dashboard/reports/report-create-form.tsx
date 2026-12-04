@@ -33,10 +33,9 @@ export default function ReportCreateForm({ sites }: { sites: SiteOption[] }) {
         </label>
         <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
           Work status
-          <select name="status" defaultValue="In Progress" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-            <option>In Progress</option>
-            <option>Completed</option>
-            <option>Delayed</option>
+          <select name="status" defaultValue="submitted" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <option value="draft">Draft</option>
+            <option value="submitted">Submitted</option>
           </select>
         </label>
         <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
