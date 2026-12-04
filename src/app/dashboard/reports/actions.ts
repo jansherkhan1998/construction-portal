@@ -43,7 +43,7 @@ export async function createSiteReport(
 
   const siteId = String(formData.get("siteId") || "");
   const reportDate = String(formData.get("reportDate") || "");
-  const status = String(formData.get("status") || "In Progress");
+  const status = String(formData.get("status") || "submitted");
   const workCompleted = String(formData.get("workCompleted") || "").trim();
   const notes = String(formData.get("notes") || "").trim();
 
