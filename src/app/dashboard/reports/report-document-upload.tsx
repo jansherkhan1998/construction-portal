@@ -27,7 +27,7 @@ export default function ReportDocumentUpload({ reportId }: { reportId: string })
       if("error" in signed)throw new Error(signed.error);
       const body=new FormData();
       body.set("file",file);body.set("api_key",signed.apiKey);body.set("timestamp",signed.timestamp);
-      body.set("folder",signed.folder);body.set("signature",signed.signature);
+      body.set("folder",signed.folder);body.set("use_filename","true");body.set("signature",signed.signature);
       const uploaded=await new Promise<{public_id:string;secure_url:string;bytes:number}>((resolve,reject)=>{
         const request=new XMLHttpRequest();
         request.open("POST",`https://api.cloudinary.com/v1_1/${signed.cloudName}/raw/upload`);
