@@ -36,19 +36,18 @@ export async function createSiteReport(_previous: FormState, formData: FormData)
   return{success:true,message:"Daily progress report created."};
 }
 
-export async function updateSiteReport(formData: FormData): Promise<FormState> {
+export async function updateSiteReport(formData: FormData): Promise<void> {
   const {supabase,user,error}=await canManageReports();
-  if(!user)return{success:false,message:error||"Not authorized."};
+  if(!user)throw new Error(error||"Not authorized.");
   const id=String(formData.get("reportId")||"");
   const reportDate=String(formData.get("reportDate")||"");
   const status=String(formData.get("status")||"submitted");
   const workCompleted=String(formData.get("workCompleted")||"").trim();
   const notes=String(formData.get("notes")||"").trim();
-  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)||!workCompleted||!["draft","submitted"].includes(status))return{success:false,message:"Check the report fields."};
+  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)||!workCompleted||!["draft","submitted"].includes(status))throw new Error("Check the report fields.");
   const {error:updateError}=await supabase.from("daily_progress_reports").update({report_date:reportDate,status,work_completed:workCompleted,delays_notes:notes||null}).eq("id",id);
-  if(updateError)return{success:false,message:updateError.message};
+  if(updateError)throw new Error(updateError.message);
   revalidatePath("/dashboard/reports"); revalidatePath("/dashboard");
-  return{success:true,message:"Report updated."};
 }
 
 export async function deleteSiteReport(formData: FormData): Promise<void> {
@@ -102,28 +101,27 @@ export async function saveUploadedMedia(input:{siteId:string;reportId?:string;pu
   return{success:true,message:"Site media uploaded successfully."};
 }
 
-export async function deleteSiteMedia(formData:FormData):Promise<FormState>{
+export async function deleteSiteMedia(formData:FormData):Promise<void>{
   const {supabase,user,role,error}=await getActor();
-  if(!user)return{success:false,message:error||"Not authorized."};
-  if(!["top_admin","site_engineer"].includes(role||""))return{success:false,message:"Only Top Admins and Site Engineers can remove media."};
+  if(!user)throw new Error(error||"Not authorized.");
+  if(!["top_admin","site_engineer"].includes(role||""))throw new Error("Only Top Admins and Site Engineers can remove media.");
   const id=String(formData.get("mediaId")||"");
   const {data:item,error:readError}=await supabase.from("dpr_media").select("id,site_id,media_type,cloudinary_public_id").eq("id",id).maybeSingle();
-  if(readError||!item)return{success:false,message:"Media item not found."};
+  if(readError||!item)throw new Error("Media item not found.");
   if(role==="site_engineer"){
     const {data:membership}=await supabase.from("site_members").select("id").eq("site_id",item.site_id).eq("user_id",user.id).maybeSingle();
-    if(!membership)return{success:false,message:"You can only remove media from your assigned sites."};
+    if(!membership)throw new Error("You can only remove media from your assigned sites.");
   }
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
-  if(!cloudName||!apiKey||!apiSecret)return{success:false,message:"Cloudinary is not configured."};
+  if(!cloudName||!apiKey||!apiSecret)throw new Error("Cloudinary is not configured.");
   const timestamp=Math.floor(Date.now()/1000).toString();
   const signature=createHash("sha1").update(`public_id=${item.cloudinary_public_id}&timestamp=${timestamp}${apiSecret}`).digest("hex");
   const endpoint=`https://api.cloudinary.com/v1_1/${cloudName}/${item.media_type}/destroy`;
   const body=new URLSearchParams({public_id:item.cloudinary_public_id,timestamp,api_key:apiKey,signature});
   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
   const result=await response.json() as {result?:string;error?:{message?:string}};
-  if(!response.ok||!["ok","not found"].includes(result.result||""))return{success:false,message:result.error?.message||"Cloudinary could not delete this file."};
+  if(!response.ok||!["ok","not found"].includes(result.result||""))throw new Error(result.error?.message||"Cloudinary could not delete this file.");
   const {error:deleteError}=await supabase.from("dpr_media").delete().eq("id",id);
-  if(deleteError)return{success:false,message:deleteError.message};
+  if(deleteError)throw new Error(deleteError.message);
   revalidatePath("/dashboard/media");revalidatePath("/dashboard");
-  return{success:true,message:"Media removed."};
 }
