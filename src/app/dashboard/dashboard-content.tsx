@@ -231,6 +231,7 @@ export default async function DashboardContent() {
       supabase
         .from("construction_sites")
         .select("id, name, location, created_at")
+        .eq("status", "approved")
         .order("created_at", { ascending: false })
         .limit(5),
 
@@ -250,7 +251,8 @@ export default async function DashboardContent() {
 
       supabase
         .from("construction_sites")
-        .select("id", { count: "exact", head: true }),
+        .select("id", { count: "exact", head: true })
+        .eq("status", "approved"),
 
       supabase
         .from("daily_progress_reports")
@@ -306,12 +308,12 @@ export default async function DashboardContent() {
 
   const notifications = (notificationsData ?? []) as Notification[];
 
-  // Employee queries are performed ONLY for Top Admin.
+  // Employee approvals are available to Top Admin and Planning Manager.
   let approvedEmployeeCount = 0;
   let pendingEmployeeCount = 0;
   let pendingEmployees: Employee[] = [];
 
-  if (isTopAdmin) {
+  if (isTopAdmin || isPlanningManager) {
     const [approvedResult, pendingResult, pendingListResult] =
       await Promise.all([
         supabase
@@ -693,8 +695,8 @@ export default async function DashboardContent() {
         )}
       </section>
 
-      {/* Top Admin only: employee applications */}
-      {isTopAdmin && (
+      {/* Employee applications for authorized management roles */}
+      {(isTopAdmin || isPlanningManager) && (
         <section className="bg-white border border-gray-200 rounded-xl overflow-hidden mb-8">
           <div className="p-5 border-b border-gray-100 flex items-center justify-between">
             <h2 className="font-semibold text-gray-900">
