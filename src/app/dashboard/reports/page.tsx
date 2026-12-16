@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
-import { ClipboardList, FileText } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import ReportCreateForm from "./report-create-form";
 import { updateSiteReport, deleteSiteReport, deleteReportDocument } from "./actions";
 import ReportDocumentUpload from "./report-document-upload";
 
 type Report={id:string;site_id:string;report_date:string;status:string;work_completed:string;delays_notes:string|null;created_at:string};
 type Site={id:string;name:string};
-type ReportDocument={id:string;dpr_id:string;secure_url:string;cloudinary_public_id:string;bytes:number};
+type ReportDocument={id:string;dpr_id:string|null;secure_url:string;cloudinary_public_id:string;bytes:number};
 export default async function ReportsPage(){
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user)return <div className="p-8">Please sign in to continue.</div>;
