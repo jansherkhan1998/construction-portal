@@ -129,7 +129,7 @@ export async function deleteSiteMedia(formData:FormData):Promise<void>{
 
 const REPORT_DOCUMENT_TYPES = new Set(["pdf","doc","docx","ppt","pptx","xls","xlsx","csv","txt"]);
 export async function createReportDocumentSignature(reportId: string, fileName: string) {
-  const {supabase,user,role,error}=await canManageReports();
+  const {supabase,user,error}=await canManageReports();
   if(!user)return{error:error||"Not authorized."};
   const extension=fileName.split(".").pop()?.toLowerCase()||"";
   if(!REPORT_DOCUMENT_TYPES.has(extension))return{error:"Supported formats: PDF, Word, PowerPoint, Excel, CSV and TXT."};
