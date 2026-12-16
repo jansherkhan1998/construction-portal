@@ -125,3 +125,61 @@ export async function deleteSiteMedia(formData:FormData):Promise<void>{
   if(deleteError)throw new Error(deleteError.message);
   revalidatePath("/dashboard/media");revalidatePath("/dashboard");
 }
+
+
+const REPORT_DOCUMENT_TYPES = new Set(["pdf","doc","docx","ppt","pptx","xls","xlsx","csv","txt"]);
+export async function createReportDocumentSignature(reportId: string, fileName: string) {
+  const {supabase,user,role,error}=await canManageReports();
+  if(!user)return{error:error||"Not authorized."};
+  const extension=fileName.split(".").pop()?.toLowerCase()||"";
+  if(!REPORT_DOCUMENT_TYPES.has(extension))return{error:"Supported formats: PDF, Word, PowerPoint, Excel, CSV and TXT."};
+  const {data:report,error:reportError}=await supabase.from("daily_progress_reports").select("id,site_id").eq("id",reportId).maybeSingle();
+  if(reportError||!report)return{error:"Report not found."};
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+  if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
+  const timestamp=Math.floor(Date.now()/1000).toString(),folder=`buildtrack/sites/${report.site_id}/reports/${reportId}`;
+  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  return{cloudName,apiKey,timestamp,folder,signature};
+}
+
+export async function saveReportDocument(input:{reportId:string;publicId:string;secureUrl:string;bytes:number;fileName:string}):Promise<FormState>{
+  const {supabase,user,error}=await canManageReports();
+  if(!user)return{success:false,message:error||"Not authorized."};
+  const extension=input.fileName.split(".").pop()?.toLowerCase()||"";
+  if(!input.reportId||!input.publicId||!input.secureUrl||!REPORT_DOCUMENT_TYPES.has(extension)||!Number.isFinite(input.bytes)||input.bytes<=0||input.bytes>20*1024*1024)
+    return{success:false,message:"Invalid document. Supported formats are PDF, Word, PowerPoint, Excel, CSV and TXT (maximum 20 MB)."};
+  const {data:report}=await supabase.from("daily_progress_reports").select("id,site_id").eq("id",input.reportId).maybeSingle();
+  if(!report)return{success:false,message:"Report not found."};
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
+  if(!cloudName||!input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/raw/upload/`))
+    return{success:false,message:"The document URL is not from the configured Cloudinary account."};
+  const {error:insertError}=await supabase.from("dpr_media").insert({
+    dpr_id:input.reportId,site_id:report.site_id,media_type:"raw",cloudinary_public_id:input.publicId,
+    secure_url:input.secureUrl,bytes:Math.round(input.bytes)
+  });
+  if(insertError)return{success:false,message:insertError.message};
+  revalidatePath("/dashboard/reports");revalidatePath("/dashboard/media");
+  return{success:true,message:"Document attached to the report successfully."};
+}
+
+export async function deleteReportDocument(formData:FormData):Promise<void>{
+  const {supabase,user,error}=await canManageReports();
+  if(!user)throw new Error(error||"Not authorized.");
+  const id=String(formData.get("mediaId")||"");
+  if(!id)throw new Error("Document not specified.");
+  const {data:item,error:readError}=await supabase.from("dpr_media").select("id,media_type,cloudinary_public_id").eq("id",id).eq("media_type","raw").maybeSingle();
+  if(readError||!item)throw new Error("Document not found.");
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+  if(!cloudName||!apiKey||!apiSecret)throw new Error("Cloudinary is not configured.");
+  const timestamp=Math.floor(Date.now()/1000).toString();
+  const signature=createHash("sha1").update(`public_id=${item.cloudinary_public_id}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  const response=await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/raw/destroy`,{
+    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({public_id:item.cloudinary_public_id,timestamp,api_key:apiKey,signature})
+  });
+  const result=await response.json() as {result?:string;error?:{message?:string}};
+  if(!response.ok||!["ok","not found"].includes(result.result||""))throw new Error(result.error?.message||"Cloudinary could not delete this document.");
+  const {error:deleteError}=await supabase.from("dpr_media").delete().eq("id",id);
+  if(deleteError)throw new Error(deleteError.message);
+  revalidatePath("/dashboard/reports");revalidatePath("/dashboard/media");
+}
