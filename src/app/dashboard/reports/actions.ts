@@ -76,7 +76,7 @@ export async function createCloudinaryUploadSignature(siteId: string, reportId?:
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
   const timestamp=Math.floor(Date.now()/1000).toString(),folder=`buildtrack/sites/${siteId}`;
-  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}&use_filename=true${apiSecret}`).digest("hex");
   return{cloudName,apiKey,timestamp,folder,signature};
 }
 
@@ -138,7 +138,7 @@ export async function createReportDocumentSignature(reportId: string, fileName: 
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
   const timestamp=Math.floor(Date.now()/1000).toString(),folder=`buildtrack/sites/${report.site_id}/reports/${reportId}`;
-  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}&use_filename=true${apiSecret}`).digest("hex");
   return{cloudName,apiKey,timestamp,folder,signature};
 }
 
@@ -151,7 +151,7 @@ export async function saveReportDocument(input:{reportId:string;publicId:string;
   const {data:report}=await supabase.from("daily_progress_reports").select("id,site_id").eq("id",input.reportId).maybeSingle();
   if(!report)return{success:false,message:"Report not found."};
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
-  if(!cloudName||!input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/raw/upload/`))
+  if(!cloudName||!input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/raw/upload/`)||!input.publicId.startsWith(`buildtrack/sites/${report.site_id}/reports/${input.reportId}/`))
     return{success:false,message:"The document URL is not from the configured Cloudinary account."};
   const {error:insertError}=await supabase.from("dpr_media").insert({
     dpr_id:input.reportId,site_id:report.site_id,media_type:"raw",cloudinary_public_id:input.publicId,
