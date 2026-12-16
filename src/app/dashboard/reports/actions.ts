@@ -4,188 +4,126 @@ import { createHash } from "crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
-export type FormState = {
-  success: boolean;
-  message: string;
-};
+export type FormState = { success: boolean; message: string };
 
-type EngineerContext = {
-  supabase: Awaited<ReturnType<typeof createClient>>;
-  user: { id: string } | null;
-  error: string | null;
-};
-
-async function getApprovedEngineer(): Promise<EngineerContext> {
+async function getActor() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return { supabase, user: null, error: "Please sign in again." };
-
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (error || profile?.status !== "approved" || profile.role !== "site_engineer") {
-    return {
-      supabase,
-      user: null,
-      error: "Only approved Site Engineers can add reports or upload site media.",
-    };
-  }
-
-  return { supabase, user, error: null };
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { supabase, user: null, role: null as string | null, error: "Please sign in again." };
+  const { data: profile, error } = await supabase.from("profiles").select("role,status").eq("id",user.id).maybeSingle();
+  if (error || profile?.status !== "approved") return { supabase, user: null, role: null, error: "Your account is not approved." };
+  return { supabase, user, role: profile.role as string, error: null };
 }
 
-async function getAssignedReport(reportId: string, userId: string, supabase: EngineerContext["supabase"]) {
-  const { data: report, error: reportError } = await supabase
-    .from("daily_progress_reports")
-    .select("id, site_id")
-    .eq("id", reportId)
-    .maybeSingle();
-
-  if (reportError || !report) return { report: null, error: "The selected report could not be found." };
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("site_members")
-    .select("id")
-    .eq("site_id", report.site_id)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (membershipError || !membership) {
-    return { report: null, error: "You can only work with reports from your assigned sites." };
-  }
-
-  return { report, error: null };
+async function canManageReports() {
+  const actor = await getActor();
+  if (!actor.user || !["top_admin","planning_manager"].includes(actor.role || "")) return { ...actor, error: "Only Top Admins and Planning Managers can manage reports." };
+  return actor;
 }
 
-export async function createSiteReport(
-  _previousState: FormState,
-  formData: FormData
-): Promise<FormState> {
-  const { supabase, user, error: authError } = await getApprovedEngineer();
-  if (!user) return { success: false, message: authError || "Not authorized." };
+export async function createSiteReport(_previous: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user, error } = await canManageReports();
+  if (!user) return { success:false, message:error || "Not authorized." };
+  const siteId=String(formData.get("siteId")||"");
+  const reportDate=String(formData.get("reportDate")||"");
+  const status=String(formData.get("status")||"submitted");
+  const workCompleted=String(formData.get("workCompleted")||"").trim();
+  const notes=String(formData.get("notes")||"").trim();
+  if (!siteId || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !workCompleted || !["draft","submitted"].includes(status)) return {success:false,message:"Complete the required report fields."};
+  const {error:insertError}=await supabase.from("daily_progress_reports").insert({site_id:siteId,author_id:user.id,report_date:reportDate,status,work_completed:workCompleted,delays_notes:notes||null});
+  if(insertError)return{success:false,message:insertError.message};
+  revalidatePath("/dashboard/reports"); revalidatePath("/dashboard");
+  return{success:true,message:"Daily progress report created."};
+}
 
-  const siteId = String(formData.get("siteId") || "");
-  const reportDate = String(formData.get("reportDate") || "");
-  const status = String(formData.get("status") || "submitted");
-  const workCompleted = String(formData.get("workCompleted") || "").trim();
-  const notes = String(formData.get("notes") || "").trim();
+export async function updateSiteReport(formData: FormData): Promise<FormState> {
+  const {supabase,user,error}=await canManageReports();
+  if(!user)return{success:false,message:error||"Not authorized."};
+  const id=String(formData.get("reportId")||"");
+  const reportDate=String(formData.get("reportDate")||"");
+  const status=String(formData.get("status")||"submitted");
+  const workCompleted=String(formData.get("workCompleted")||"").trim();
+  const notes=String(formData.get("notes")||"").trim();
+  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)||!workCompleted||!["draft","submitted"].includes(status))return{success:false,message:"Check the report fields."};
+  const {error:updateError}=await supabase.from("daily_progress_reports").update({report_date:reportDate,status,work_completed:workCompleted,delays_notes:notes||null}).eq("id",id);
+  if(updateError)return{success:false,message:updateError.message};
+  revalidatePath("/dashboard/reports"); revalidatePath("/dashboard");
+  return{success:true,message:"Report updated."};
+}
 
-  if (!siteId || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !workCompleted || !["draft", "submitted"].includes(status)) {
-    return { success: false, message: "Select a site, enter a valid date, and describe the completed work." };
-  }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("site_members")
-    .select("id")
-    .eq("site_id", siteId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (membershipError || !membership) {
-    return { success: false, message: "You can only create reports for sites assigned to your account." };
-  }
-
-  const { error } = await supabase.from("daily_progress_reports").insert({
-    site_id: siteId,
-    author_id: user.id,
-    report_date: reportDate,
-    status,
-    work_completed: workCompleted,
-    notes: notes || null,
-  });
-
-  if (error) return { success: false, message: error.message };
-
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/reports");
-  revalidatePath("/dashboard/media");
-  return { success: true, message: "Daily progress report saved successfully." };
+export async function deleteSiteReport(formData: FormData): Promise<void> {
+  const {supabase,user,error}=await canManageReports();
+  if(!user)throw new Error(error||"Not authorized.");
+  const id=String(formData.get("reportId")||"");
+  if(!id)throw new Error("Report not specified.");
+  const {error:deleteError}=await supabase.from("daily_progress_reports").delete().eq("id",id);
+  if(deleteError)throw new Error(deleteError.message);
+  revalidatePath("/dashboard/reports"); revalidatePath("/dashboard/media"); revalidatePath("/dashboard");
 }
 
 export async function createCloudinaryUploadSignature(siteId: string, reportId?: string) {
-  const { supabase, user, error: authError } = await getApprovedEngineer();
-  if (!user) return { error: authError || "Not authorized." };
-  if (!siteId) return { error: "Select one of your assigned sites." };
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("site_members").select("id").eq("site_id", siteId).eq("user_id", user.id).maybeSingle();
-  if (membershipError || !membership) return { error: "You can only upload media to sites assigned to your account." };
-
-  if (reportId) {
-    const { report, error } = await getAssignedReport(reportId, user.id, supabase);
-    if (!report || report.site_id !== siteId) return { error: error || "Choose a report belonging to the selected site." };
+  const {supabase,user,role,error}=await getActor();
+  if(!user)return{error:error||"Not authorized."};
+  if(!["top_admin","site_engineer"].includes(role||""))return{error:"Only Top Admins and assigned Site Engineers can upload media."};
+  if(!siteId)return{error:"Select a construction site."};
+  if(role==="site_engineer"){
+    const {data:membership}=await supabase.from("site_members").select("id").eq("site_id",siteId).eq("user_id",user.id).maybeSingle();
+    if(!membership)return{error:"You can only upload to your assigned sites."};
   }
-
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-  if (!cloudName || !apiKey || !apiSecret) {
-    return { error: "Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to your environment variables." };
+  if(reportId){
+    const {data:report}=await supabase.from("daily_progress_reports").select("id,site_id").eq("id",reportId).eq("site_id",siteId).maybeSingle();
+    if(!report)return{error:"Choose a report belonging to this site."};
   }
-
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const folder = `buildtrack/sites/${siteId}`;
-  const signatureBase = `folder=${folder}&timestamp=${timestamp}`;
-  const signature = createHash("sha1").update(signatureBase + apiSecret).digest("hex");
-
-  return { cloudName, apiKey, timestamp, folder, signature };
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+  if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
+  const timestamp=Math.floor(Date.now()/1000).toString(),folder=`buildtrack/sites/${siteId}`;
+  const signature=createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  return{cloudName,apiKey,timestamp,folder,signature};
 }
 
-export async function saveUploadedMedia(input: {
-  siteId: string;
-  reportId?: string;
-  publicId: string;
-  secureUrl: string;
-  resourceType: string;
-  bytes: number;
-}): Promise<FormState> {
-  const { supabase, user, error: authError } = await getApprovedEngineer();
-  if (!user) return { success: false, message: authError || "Not authorized." };
-
-  if (!input.siteId || !input.publicId || !input.secureUrl ||
-      !["image", "video"].includes(input.resourceType) ||
-      !Number.isFinite(input.bytes) || input.bytes <= 0) {
-    return { success: false, message: "The uploaded file information is invalid." };
+export async function saveUploadedMedia(input:{siteId:string;reportId?:string;publicId:string;secureUrl:string;resourceType:string;bytes:number}):Promise<FormState>{
+  const {supabase,user,role,error}=await getActor();
+  if(!user)return{success:false,message:error||"Not authorized."};
+  if(!["top_admin","site_engineer"].includes(role||""))return{success:false,message:"Only Top Admins and Site Engineers can upload media."};
+  if(!input.siteId||!input.publicId||!input.secureUrl||!["image","video"].includes(input.resourceType)||!Number.isFinite(input.bytes)||input.bytes<=0)return{success:false,message:"Invalid uploaded file information."};
+  if(role==="site_engineer"){
+    const {data:membership}=await supabase.from("site_members").select("id").eq("site_id",input.siteId).eq("user_id",user.id).maybeSingle();
+    if(!membership)return{success:false,message:"You can only upload to your assigned sites."};
   }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("site_members").select("id").eq("site_id", input.siteId).eq("user_id", user.id).maybeSingle();
-  if (membershipError || !membership) {
-    return { success: false, message: "You can only upload media to sites assigned to your account." };
+  if(input.reportId){
+    const {data:report}=await supabase.from("daily_progress_reports").select("id").eq("id",input.reportId).eq("site_id",input.siteId).maybeSingle();
+    if(!report)return{success:false,message:"Selected report does not belong to this site."};
   }
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
+  if(!cloudName||!input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/`))return{success:false,message:"The file URL is not from the configured Cloudinary account."};
+  const {error:insertError}=await supabase.from("dpr_media").insert({dpr_id:input.reportId||null,site_id:input.siteId,media_type:input.resourceType,cloudinary_public_id:input.publicId,secure_url:input.secureUrl,bytes:Math.round(input.bytes)});
+  if(insertError)return{success:false,message:insertError.message};
+  revalidatePath("/dashboard/media");revalidatePath("/dashboard/reports");revalidatePath("/dashboard");
+  return{success:true,message:"Site media uploaded successfully."};
+}
 
-  if (input.reportId) {
-    const { report, error } = await getAssignedReport(input.reportId, user.id, supabase);
-    if (!report || report.site_id !== input.siteId) {
-      return { success: false, message: error || "Choose a report belonging to the selected site." };
-    }
+export async function deleteSiteMedia(formData:FormData):Promise<FormState>{
+  const {supabase,user,role,error}=await getActor();
+  if(!user)return{success:false,message:error||"Not authorized."};
+  if(!["top_admin","site_engineer"].includes(role||""))return{success:false,message:"Only Top Admins and Site Engineers can remove media."};
+  const id=String(formData.get("mediaId")||"");
+  const {data:item,error:readError}=await supabase.from("dpr_media").select("id,site_id,media_type,cloudinary_public_id").eq("id",id).maybeSingle();
+  if(readError||!item)return{success:false,message:"Media item not found."};
+  if(role==="site_engineer"){
+    const {data:membership}=await supabase.from("site_members").select("id").eq("site_id",item.site_id).eq("user_id",user.id).maybeSingle();
+    if(!membership)return{success:false,message:"You can only remove media from your assigned sites."};
   }
-
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  if (!cloudName || !input.secureUrl.startsWith(`https://res.cloudinary.com/${cloudName}/`)) {
-    return { success: false, message: "The uploaded file URL is not from the configured Cloudinary account." };
-  }
-
-  const { error: insertError } = await supabase.from("dpr_media").insert({
-    dpr_id: input.reportId || null,
-    site_id: input.siteId,
-    media_type: input.resourceType,
-    cloudinary_public_id: input.publicId,
-    secure_url: input.secureUrl,
-    bytes: Math.round(input.bytes),
-  });
-
-  if (insertError) return { success: false, message: insertError.message };
-
-  revalidatePath("/dashboard/media");
-  revalidatePath("/dashboard/reports");
-  revalidatePath("/dashboard");
-  return { success: true, message: "Site media uploaded successfully." };
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+  if(!cloudName||!apiKey||!apiSecret)return{success:false,message:"Cloudinary is not configured."};
+  const timestamp=Math.floor(Date.now()/1000).toString();
+  const signature=createHash("sha1").update(`public_id=${item.cloudinary_public_id}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+  const endpoint=`https://api.cloudinary.com/v1_1/${cloudName}/${item.media_type}/destroy`;
+  const body=new URLSearchParams({public_id:item.cloudinary_public_id,timestamp,api_key:apiKey,signature});
+  const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+  const result=await response.json() as {result?:string;error?:{message?:string}};
+  if(!response.ok||!["ok","not found"].includes(result.result||""))return{success:false,message:result.error?.message||"Cloudinary could not delete this file."};
+  const {error:deleteError}=await supabase.from("dpr_media").delete().eq("id",id);
+  if(deleteError)return{success:false,message:deleteError.message};
+  revalidatePath("/dashboard/media");revalidatePath("/dashboard");
+  return{success:true,message:"Media removed."};
 }
