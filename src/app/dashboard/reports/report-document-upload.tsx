@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { createReportDocumentSignature, saveReportDocument } from "./actions";
 
 const ACCEPTED = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt";
-const MAX_SIZE = 20 * 1024 * 1024;
+const MAX_SIZE = 10 * 1024 * 1024;
 
 export default function ReportDocumentUpload({ reportId }: { reportId: string }) {
   const [pending,setPending]=useState(false);
@@ -20,22 +20,22 @@ export default function ReportDocumentUpload({ reportId }: { reportId: string })
     if(!file||!file.size){setMessage("Choose a document to attach.");return;}
     const extension=file.name.split(".").pop()?.toLowerCase()||"";
     if(!ACCEPTED.split(",").some((item)=>item===`.${extension}`)){setMessage("Supported formats: PDF, Word, PowerPoint, Excel, CSV and TXT.");return;}
-    if(file.size>MAX_SIZE){setMessage("The maximum document size is 20 MB.");return;}
+    if(file.size>MAX_SIZE){setMessage("The maximum document size is 10 MB.");return;}
     setPending(true);
     try {
       const signed=await createReportDocumentSignature(reportId,file.name);
       if("error" in signed)throw new Error(signed.error);
       const body=new FormData();
       body.set("file",file);body.set("api_key",signed.apiKey);body.set("timestamp",signed.timestamp);
-      body.set("folder",signed.folder);body.set("use_filename","true");body.set("signature",signed.signature);
+      body.set("folder",signed.folder);body.set("allowed_formats",signed.allowedFormats);body.set("use_filename","true");body.set("signature",signed.signature);
       const uploaded=await new Promise<{public_id:string;secure_url:string;bytes:number}>((resolve,reject)=>{
         const request=new XMLHttpRequest();
         request.open("POST",`https://api.cloudinary.com/v1_1/${signed.cloudName}/raw/upload`);
         request.upload.onprogress=(event)=>{if(event.lengthComputable)setProgress(Math.round(event.loaded/event.total*100));};
         request.onload=()=>{
-          let result:any;try{result=JSON.parse(request.responseText);}catch{reject(new Error("Cloudinary returned an unreadable response."));return;}
+          let result:{public_id?:string;secure_url?:string;bytes?:number;error?:{message?:string}};try{result=JSON.parse(request.responseText);}catch{reject(new Error("Cloudinary returned an unreadable response."));return;}
           if(request.status<200||request.status>=300){reject(new Error(result?.error?.message||"Document upload failed."));return;}
-          resolve(result);
+          if(!result.public_id||!result.secure_url||typeof result.bytes!=="number"){reject(new Error("Cloudinary returned incomplete upload details."));return;}resolve({public_id:result.public_id,secure_url:result.secure_url,bytes:result.bytes});
         };
         request.onerror=()=>reject(new Error("Network error while uploading the document."));
         request.send(body);
