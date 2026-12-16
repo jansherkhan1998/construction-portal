@@ -99,7 +99,7 @@ export async function createCloudinaryUploadSignature(
   const {supabase,user,role,error}=await getActor();
   if(!user)return{error:error||"Not authorized."};
   if(!["top_admin","site_engineer"].includes(role||""))return{error:"Only Top Admins and assigned Site Engineers can upload site media."};
-  if(!siteId||!resourceType)return{error:"Select a site and a supported file type."};
+  if(!siteId||(resourceType!=="image"&&resourceType!=="video"))return{error:"Select a site and a supported file type."};
   if(role==="site_engineer"){
     const {data:membership,error:membershipError}=await supabase.from("site_members").select("id").eq("site_id",siteId).eq("user_id",user.id).maybeSingle();
     if(membershipError||!membership)return{error:"You can only upload to your assigned sites."};

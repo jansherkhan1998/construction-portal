@@ -55,9 +55,6 @@ export default function EmployeesContent() {
   const [error, setError] = useState("");
 
   const loadEmployees = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const [profileResult, siteResult, memberResult] =
         await Promise.all([
@@ -122,6 +119,12 @@ export default function EmployeesContent() {
   useEffect(() => {
     void loadEmployees();
   }, [loadEmployees]);
+
+  function refreshEmployees() {
+    setLoading(true);
+    setError("");
+    void loadEmployees();
+  }
 
   function updateDraft(id: string, changes: Partial<Draft>) {
     setDrafts((previous) => ({
@@ -301,7 +304,7 @@ export default function EmployeesContent() {
         </div>
 
         <button
-          onClick={() => void loadEmployees()}
+          onClick={refreshEmployees}
           disabled={loading}
           className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50"
         >
