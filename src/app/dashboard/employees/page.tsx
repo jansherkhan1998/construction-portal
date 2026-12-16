@@ -40,7 +40,7 @@ async function EmployeesAccessGuard() {
     redirect("/login");
   }
 
-  if (profile.role !== "top_admin") {
+  if (!["top_admin", "planning_manager"].includes(profile.role)) {
     redirect("/dashboard");
   }
 
