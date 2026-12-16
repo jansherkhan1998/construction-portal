@@ -3,7 +3,7 @@ import { Image as ImageIcon, ExternalLink, Trash2 } from "lucide-react";
 import MediaUploadForm from "./media-upload-form";
 import { deleteSiteMedia } from "../reports/actions";
 
-type Media={id:string;dpr_id:string|null;site_id:string;uploaded_by:string|null;media_type:string;secure_url:string;cloudinary_public_id:string;created_at:string};
+type Media={id:string;dpr_id:string|null;site_id:string;media_type:string;secure_url:string;cloudinary_public_id:string;created_at:string};
 type Site={id:string;name:string};
 type ReportOption={id:string;site_id:string;report_date:string;work_completed:string};
 export default async function SiteMediaPage(){
@@ -14,9 +14,9 @@ export default async function SiteMediaPage(){
  let ids:string[]=[];
  if(isEngineer){const {data:members,error}=await supabase.from("site_members").select("site_id").eq("user_id",user.id);if(error)return <div className="p-8 text-red-600">{error.message}</div>;ids=[...new Set((members??[]).map(m=>m.site_id))];}
  let sitesQuery=supabase.from("construction_sites").select("id,name").eq("status","approved");
- let mediaQuery=supabase.from("dpr_media").select("id,dpr_id,site_id,uploaded_by,media_type,secure_url,cloudinary_public_id,created_at").in("media_type",["image","video"]).order("created_at",{ascending:false});
+ let mediaQuery=supabase.from("dpr_media").select("id,dpr_id,site_id,media_type,secure_url,cloudinary_public_id,created_at").in("media_type",["image","video"]).order("created_at",{ascending:false});
  let reportsQuery=supabase.from("daily_progress_reports").select("id,site_id,report_date,work_completed").order("created_at",{ascending:false});
- if(isEngineer){sitesQuery=ids.length?sitesQuery.in("id",ids):sitesQuery.eq("id","00000000-0000-0000-0000-000000000000");mediaQuery=ids.length?mediaQuery.in("site_id",ids):mediaQuery.eq("site_id","00000000-0000-0000-0000-000000000000");mediaQuery=mediaQuery.eq("uploaded_by",user.id);reportsQuery=ids.length?reportsQuery.in("site_id",ids):reportsQuery.eq("site_id","00000000-0000-0000-0000-000000000000");reportsQuery=reportsQuery.eq("author_id",user.id);}
+ if(isEngineer){sitesQuery=ids.length?sitesQuery.in("id",ids):sitesQuery.eq("id","00000000-0000-0000-0000-000000000000");mediaQuery=ids.length?mediaQuery.in("site_id",ids):mediaQuery.eq("site_id","00000000-0000-0000-0000-000000000000");reportsQuery=ids.length?reportsQuery.in("site_id",ids):reportsQuery.eq("site_id","00000000-0000-0000-0000-000000000000");}
  const [sr,mr,rr]=await Promise.all([sitesQuery,mediaQuery,reportsQuery]);
  if(sr.error||mr.error||rr.error)return <div className="p-8 text-red-600">Could not load site media: {sr.error?.message||mr.error?.message||rr.error?.message}</div>;
  const sites=(sr.data??[]) as Site[],media=(mr.data??[]) as Media[],reports=(rr.data??[]) as ReportOption[],siteNames=new Map(sites.map(s=>[s.id,s.name]));

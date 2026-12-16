@@ -48,7 +48,7 @@ export async function updateSiteReport(formData: FormData): Promise<void> {
   const status=String(formData.get("status")||"submitted");
   const workCompleted=String(formData.get("workCompleted")||"").trim();
   const notes=String(formData.get("notes")||"").trim();
-  if(!id||!/^\\d{4}-\\d{2}-\\d{2}$/.test(reportDate)||!workCompleted||!["draft","submitted"].includes(status))throw new Error("Check the report fields.");
+  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)||!workCompleted||!["draft","submitted"].includes(status))throw new Error("Check the report fields.");
   const {data:report,error:readError}=await supabase.from("daily_progress_reports").select("id,site_id,author_id").eq("id",id).maybeSingle();
   if(readError||!report)throw new Error("Report not found.");
   if(role==="site_engineer"&&report.author_id!==user.id)throw new Error("You can only edit reports you created.");
@@ -75,9 +75,9 @@ const MEDIA_FORMATS = {
 } as const;
 
 function isAssetInFolder(publicId: string, folder: string) {
-  return publicId.startsWith(\`\${folder}/\`) &&
+  return publicId.startsWith(`${folder}/`) &&
     !publicId.split("/").some((part) => part === "." || part === "..") &&
-    !publicId.includes("\\\\");
+    !publicId.includes("\\");
 }
 
 function isCloudinaryUrl(url: string, cloudName: string, resourceType: "image" | "video" | "raw") {
@@ -85,7 +85,7 @@ function isCloudinaryUrl(url: string, cloudName: string, resourceType: "image" |
     const parsed = new URL(url);
     return parsed.protocol === "https:" &&
       parsed.hostname === "res.cloudinary.com" &&
-      parsed.pathname.startsWith(\`/\${cloudName}/\${resourceType}/upload/\`);
+      parsed.pathname.startsWith(`/${cloudName}/${resourceType}/upload/`);
   } catch {
     return false;
   }
@@ -111,10 +111,10 @@ export async function createCloudinaryUploadSignature(
   }
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
-  const folder=\`buildtrack/sites/\${siteId}\`;
+  const folder=`buildtrack/sites/${siteId}`;
   const allowedFormats=MEDIA_FORMATS[resourceType];
   const timestamp=Math.floor(Date.now()/1000).toString();
-  const signature=createHash("sha1").update(\`allowed_formats=\${allowedFormats}&folder=\${folder}&timestamp=\${timestamp}&use_filename=true\${apiSecret}\`).digest("hex");
+  const signature=createHash("sha1").update(`allowed_formats=${allowedFormats}&folder=${folder}&timestamp=${timestamp}&use_filename=true${apiSecret}`).digest("hex");
   return{cloudName,apiKey,timestamp,folder,signature,allowedFormats,resourceType};
 }
 
@@ -136,7 +136,7 @@ export async function saveUploadedMedia(input:{siteId:string;reportId?:string;pu
     if(role==="site_engineer"&&report.author_id!==user.id)return{success:false,message:"You can only attach files to reports you created."};
   }
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
-  const folder=\`buildtrack/sites/\${input.siteId}\`;
+  const folder=`buildtrack/sites/${input.siteId}`;
   if(!cloudName||!isCloudinaryUrl(input.secureUrl,cloudName,resourceType)||!isAssetInFolder(input.publicId,folder))
     return{success:false,message:"The uploaded asset is not in this site's authorized Cloudinary folder."};
   const {error:insertError}=await supabase.from("dpr_media").insert({
@@ -162,8 +162,6 @@ export async function deleteSiteMedia(formData:FormData):Promise<void>{
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)throw new Error("Cloudinary is not configured.");
   if(!isAssetInFolder(item.cloudinary_public_id,`buildtrack/sites/${item.site_id}`))throw new Error("This asset is outside the site's Cloudinary folder.");
-  const expectedFolder=item.dpr_id?`buildtrack/sites/${item.site_id}/reports/${item.dpr_id}`:`buildtrack/sites/${item.site_id}`;
-  if(!isAssetInFolder(item.cloudinary_public_id,expectedFolder))throw new Error("This document is outside its authorized Cloudinary folder.");
   const timestamp=Math.floor(Date.now()/1000).toString();
   const signature=createHash("sha1").update(`public_id=${item.cloudinary_public_id}&timestamp=${timestamp}${apiSecret}`).digest("hex");
   const endpoint=`https://api.cloudinary.com/v1_1/${cloudName}/${item.media_type}/destroy`;
@@ -177,7 +175,6 @@ export async function deleteSiteMedia(formData:FormData):Promise<void>{
 }
 
 
-const REPORT_DOCUMENT_TYPES = new Set(["pdf","doc","docx","ppt","pptx","xls","xlsx","csv","txt"]);
 const REPORT_DOCUMENT_TYPES = new Set(["pdf","doc","docx","ppt","pptx","xls","xlsx","csv","txt"]);
 const REPORT_DOCUMENT_FORMATS = "csv,doc,docx,pdf,ppt,pptx,txt,xls,xlsx";
 const MAX_RAW_BYTES = 10 * 1024 * 1024;
@@ -201,9 +198,9 @@ export async function createReportDocumentSignature(reportId: string, fileName: 
   if(!REPORT_DOCUMENT_TYPES.has(extension))return{error:"Supported formats: PDF, Word, PowerPoint, Excel, CSV and TXT."};
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)return{error:"Cloudinary is not configured."};
-  const folder=\`buildtrack/sites/\${access.report.site_id}/reports/\${reportId}\`;
+  const folder=`buildtrack/sites/${access.report.site_id}/reports/${reportId}`;
   const timestamp=Math.floor(Date.now()/1000).toString();
-  const signature=createHash("sha1").update(\`allowed_formats=\${REPORT_DOCUMENT_FORMATS}&folder=\${folder}&timestamp=\${timestamp}&use_filename=true\${apiSecret}\`).digest("hex");
+  const signature=createHash("sha1").update(`allowed_formats=${REPORT_DOCUMENT_FORMATS}&folder=${folder}&timestamp=${timestamp}&use_filename=true${apiSecret}`).digest("hex");
   return{cloudName,apiKey,timestamp,folder,signature,allowedFormats:REPORT_DOCUMENT_FORMATS};
 }
 
@@ -214,7 +211,7 @@ export async function saveReportDocument(input:{reportId:string;publicId:string;
   if(!input.publicId||!input.secureUrl||!REPORT_DOCUMENT_TYPES.has(extension)||!Number.isSafeInteger(input.bytes)||input.bytes<=0||input.bytes>MAX_RAW_BYTES)
     return{success:false,message:"Invalid document. Supported formats are PDF, Word, PowerPoint, Excel, CSV and TXT (maximum 10 MB)."};
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
-  const folder=\`buildtrack/sites/\${access.report.site_id}/reports/\${input.reportId}\`;
+  const folder=`buildtrack/sites/${access.report.site_id}/reports/${input.reportId}`;
   if(!cloudName||!isCloudinaryUrl(input.secureUrl,cloudName,"raw")||!isAssetInFolder(input.publicId,folder))
     return{success:false,message:"The document is not in the authorized Cloudinary report folder."};
   const {error:insertError}=await access.supabase.from("dpr_media").insert({
@@ -237,6 +234,8 @@ export async function deleteReportDocument(formData:FormData):Promise<void>{
   if(role==="site_engineer"&&item.uploaded_by!==user.id)throw new Error("You can only remove documents that you uploaded.");
   const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
   if(!cloudName||!apiKey||!apiSecret)throw new Error("Cloudinary is not configured.");
+  const expectedFolder=item.dpr_id?`buildtrack/sites/${item.site_id}/reports/${item.dpr_id}`:`buildtrack/sites/${item.site_id}`;
+  if(!isAssetInFolder(item.cloudinary_public_id,expectedFolder))throw new Error("This document is outside its authorized Cloudinary folder.");
   const timestamp=Math.floor(Date.now()/1000).toString();
   const signature=createHash("sha1").update(`public_id=${item.cloudinary_public_id}&timestamp=${timestamp}${apiSecret}`).digest("hex");
   const response=await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/raw/destroy`,{
